@@ -3,26 +3,57 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>FlowGrid915 Telemetry Portal</title>
+  <title>FlowGrid 915 | Residential Water Pressure Monitoring System</title>
   
   <script src='https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.js'></script>
   <link href='https://api.mapbox.com/mapbox-gl-js/v2.14.1/mapbox-gl.css' rel='stylesheet' />
   
   <style>
+    :root {
+      --topbar-h: 56px;
+      --rail-w: 64px;
+      --sidebar-w: 260px;
+      --bg-dark: #0d1117;
+      --bg-panel: #161b22;
+      --border: #30363d;
+      --text-main: #c9d1d9;
+      --text-muted: #8b949e;
+      --accent: #58a6ff;
+      --nominal: #3fb950;
+      --alert: #f85149;
+      --offline: #d29922;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background-color: #0d1117; color: #c9d1d9; overflow: hidden; }
-    #map { position: absolute; top: 0; bottom: 0; width: 100%; z-index: 0; }
-    
-    /* Top-Left Hamburger Button */
+    body { background-color: var(--bg-dark); color: var(--text-main); overflow: hidden; }
+
+    /* CONSTANT TOP BAR */
+    #topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--topbar-h);
+      background: rgba(22, 27, 34, 0.96);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px 0 10px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* 3-Line Hamburger Button */
     #menu-btn {
-      position: absolute;
-      top: 16px;
-      left: 16px;
-      z-index: 20;
       width: 44px;
-      height: 44px;
-      background: rgba(22, 27, 34, 0.95);
-      border: 1px solid #30363d;
+      height: 40px;
+      background: transparent;
+      border: 1px solid transparent;
       border-radius: 8px;
       display: flex;
       flex-direction: column;
@@ -30,16 +61,14 @@
       align-items: center;
       gap: 5px;
       cursor: pointer;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
-      backdrop-filter: blur(8px);
-      transition: border-color 0.2s ease, background 0.2s ease;
+      transition: background 0.2s ease, border-color 0.2s ease;
     }
-    #menu-btn:hover { border-color: #58a6ff; background: #1c2128; }
+    #menu-btn:hover { background: #21262d; border-color: var(--border); }
     #menu-btn span {
       display: block;
       width: 20px;
       height: 2px;
-      background-color: #c9d1d9;
+      background-color: var(--text-main);
       border-radius: 2px;
       transition: transform 0.25s ease, opacity 0.25s ease;
     }
@@ -47,74 +76,166 @@
     #menu-btn.open span:nth-child(2) { opacity: 0; }
     #menu-btn.open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
 
-    /* Collapsible Sidebar Drawer */
+    .brand-block { display: flex; flex-direction: column; }
+    .brand-title { font-size: 1rem; font-weight: 700; color: var(--accent); letter-spacing: 0.05em; text-transform: uppercase; line-height: 1.1; }
+    .brand-sub { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* Live Connection Status Pill */
+    #conn-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-family: monospace;
+      background: rgba(210, 153, 34, 0.14);
+      border: 1px solid var(--offline);
+      color: var(--offline);
+    }
+    #conn-badge.live { background: rgba(63, 185, 80, 0.14); border-color: var(--nominal); color: var(--nominal); }
+    #conn-badge.error { background: rgba(248, 81, 73, 0.14); border-color: var(--alert); color: var(--alert); }
+    #conn-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    /* CONSTANT LEFT SIDEBAR (Icon Rail -> Expanded Drawer) */
     #sidebar {
-      position: absolute;
-      top: 0;
+      position: fixed;
+      top: var(--topbar-h);
       left: 0;
       bottom: 0;
-      width: 260px;
-      background: rgba(13, 17, 23, 0.96);
+      width: var(--rail-w);
+      background: rgba(13, 17, 23, 0.97);
       backdrop-filter: blur(12px);
-      border-right: 1px solid #30363d;
-      z-index: 15;
-      padding: 76px 16px 24px 16px;
+      border-right: 1px solid var(--border);
+      z-index: 25;
+      padding: 12px 8px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      transform: translateX(-100%);
-      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-      box-shadow: 8px 0 24px rgba(0,0,0,0.7);
+      gap: 6px;
+      overflow-x: hidden;
+      overflow-y: auto;
+      transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 4px 0 20px rgba(0, 0, 0, 0.55);
     }
-    #sidebar.open { transform: translateX(0); }
-    
-    .brand-header {
-      padding: 0 12px 16px 12px;
-      margin-bottom: 8px;
-      border-bottom: 1px solid #21262d;
-    }
-    .brand-title { font-size: 1rem; font-weight: 700; color: #58a6ff; letter-spacing: 0.05em; text-transform: uppercase; }
-    .brand-sub { font-size: 0.75rem; color: #8b949e; margin-top: 2px; }
+    #sidebar.expanded { width: var(--sidebar-w); }
 
     .nav-btn {
+      width: 100%;
+      min-height: 44px;
       background: transparent;
       border: 1px solid transparent;
-      color: #c9d1d9;
-      text-align: left;
-      padding: 12px 14px;
-      border-radius: 6px;
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 0 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      white-space: nowrap;
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+    .nav-btn:hover { background: var(--bg-panel); border-color: var(--border); color: #ffffff; }
+    .nav-btn.active { background: rgba(88, 166, 255, 0.12); border-color: var(--accent); color: var(--accent); }
+
+    .nav-icon {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nav-icon svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    .nav-label {
       font-size: 0.9rem;
       font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      flex: 1;
+      text-align: left;
+    }
+    #sidebar.expanded .nav-label { opacity: 1; pointer-events: auto; }
+
+    .nav-meta {
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      display: flex;
+      align-items: center;
+    }
+    #sidebar.expanded .nav-meta { opacity: 1; }
+
+    .log-counter {
+      background: #21262d;
+      color: var(--accent);
+      font-family: monospace;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 10px;
+    }
+
+    .chevron { transition: transform 0.2s ease; }
+    .chevron.rotated { transform: rotate(180deg); }
+
+    /* ZONE SUB-MENU (Bibincahan OLV -> Node 1, Node 2) */
+    #zone-sublist {
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      padding-left: 18px;
+      margin-top: -2px;
+      margin-bottom: 4px;
+    }
+    #sidebar.expanded #zone-sublist.open { display: flex; }
+
+    .subnode-btn {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 6px;
+      color: var(--text-main);
+      padding: 9px 10px;
+      font-size: 0.82rem;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      transition: all 0.2s ease;
+      transition: border-color 0.2s ease, background 0.2s ease;
     }
-    .nav-btn:hover { background: #161b22; border-color: #30363d; color: #ffffff; }
-    .nav-btn.active { background: rgba(88, 166, 255, 0.12); border-color: #58a6ff; color: #58a6ff; }
-    .log-counter {
-      background: #21262d;
-      color: #58a6ff;
-      font-family: monospace;
-      font-size: 0.75rem;
-      padding: 2px 6px;
-      border-radius: 10px;
+    .subnode-btn:hover { border-color: var(--accent); background: #1c2128; }
+    .subnode-left { display: flex; align-items: center; gap: 8px; }
+    .subnode-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .dot-nominal { background: var(--nominal); }
+    .dot-alert { background: var(--alert); box-shadow: 0 0 8px var(--alert); }
+    .dot-offline { background: var(--offline); }
+    .subnode-val { font-family: monospace; font-size: 0.75rem; color: var(--text-muted); }
+
+    .sidebar-divider { height: 1px; background: #21262d; margin: 6px 4px; }
+
+    /* MAPBOX VIEWPORT (Offset for constant Top Bar & Left Rail) */
+    #map {
+      position: fixed;
+      top: var(--topbar-h);
+      left: var(--rail-w);
+      right: 0;
+      bottom: 0;
+      z-index: 0;
     }
 
-    /* Overlay Panels (Check Logs & About) */
+    /* OVERLAY PANELS (Check Logs & About) */
     .overlay-panel {
-      position: absolute;
-      top: 16px;
-      left: 72px;
+      position: fixed;
+      top: calc(var(--topbar-h) + 16px);
+      left: calc(var(--rail-w) + 16px);
       right: 16px;
       bottom: 16px;
-      max-width: 780px;
+      max-width: 820px;
       background: rgba(13, 17, 23, 0.96);
       backdrop-filter: blur(12px);
-      border: 1px solid #30363d;
+      border: 1px solid var(--border);
       border-radius: 10px;
-      z-index: 10;
+      z-index: 20;
       display: none;
       flex-direction: column;
       box-shadow: 0 12px 32px rgba(0,0,0,0.85);
@@ -122,129 +243,165 @@
     }
     .overlay-panel.active { display: flex; }
 
-    @media (max-width: 640px) {
-      .overlay-panel { left: 16px; top: 72px; }
-    }
-
     .panel-header {
-      padding: 16px 20px;
-      background: #161b22;
-      border-bottom: 1px solid #30363d;
+      padding: 14px 18px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    .panel-title { font-size: 1rem; font-weight: 600; color: #58a6ff; text-transform: uppercase; letter-spacing: 0.05em; }
-    .panel-actions { display: flex; gap: 10px; }
+    .panel-title { font-size: 0.95rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+    .panel-actions { display: flex; gap: 8px; }
     .btn-small {
       background: #21262d;
-      border: 1px solid #30363d;
-      color: #c9d1d9;
+      border: 1px solid var(--border);
+      color: var(--text-main);
       padding: 6px 12px;
       border-radius: 6px;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       cursor: pointer;
     }
-    .btn-small:hover { border-color: #f85149; color: #f85149; }
+    .btn-small:hover { border-color: var(--alert); color: var(--alert); }
 
-    .panel-body {
-      padding: 20px;
-      overflow-y: auto;
-      flex: 1;
-      line-height: 1.6;
-    }
+    .panel-body { padding: 18px; overflow-y: auto; flex: 1; line-height: 1.6; }
 
-    /* Telemetry Logs Table */
-    .log-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.85rem;
-    }
+    /* Logs Table */
+    .log-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
     .log-table th {
       text-align: left;
       padding: 10px 8px;
-      border-bottom: 1px solid #30363d;
-      color: #8b949e;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
       text-transform: uppercase;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
       position: sticky;
       top: 0;
-      background: #0d1117;
+      background: var(--bg-dark);
     }
-    .log-table td {
-      padding: 10px 8px;
-      border-bottom: 1px solid #21262d;
-      font-family: monospace;
-    }
-    .log-empty { color: #8b949e; text-align: center; padding: 30px; font-style: italic; }
+    .log-table td { padding: 10px 8px; border-bottom: 1px solid #21262d; font-family: monospace; }
+    .log-empty { color: var(--text-muted); text-align: center; padding: 30px; font-style: italic; font-family: inherit !important; }
 
-    /* About Section Styling */
-    .about-section { margin-bottom: 22px; }
-    .about-section h3 { font-size: 0.9rem; color: #58a6ff; text-transform: uppercase; margin-bottom: 8px; border-bottom: 1px solid #21262d; padding-bottom: 4px; }
-    .about-section p, .about-section li { font-size: 0.9rem; color: #c9d1d9; margin-bottom: 6px; }
+    /* About Section */
+    .about-section { margin-bottom: 20px; }
+    .about-section h3 { font-size: 0.88rem; color: var(--accent); text-transform: uppercase; margin-bottom: 8px; border-bottom: 1px solid #21262d; padding-bottom: 4px; }
+    .about-section p, .about-section li { font-size: 0.88rem; color: var(--text-main); margin-bottom: 6px; }
     .about-section ul { padding-left: 20px; }
     .team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 10px; }
-    .team-card { background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 12px; }
-    .team-name { font-weight: 600; color: #ffffff; font-size: 0.95rem; }
-    .team-role { font-size: 0.8rem; color: #8b949e; margin-top: 2px; }
+    .team-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; padding: 12px; }
+    .team-name { font-weight: 600; color: #ffffff; font-size: 0.92rem; }
+    .team-role { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
 
     /* Hardware Node Marker */
     .node-marker {
-      width: 20px; height: 20px; border-radius: 50%;
-      border: 2px solid #ffffff; box-shadow: 0 0 12px rgba(0,0,0,0.8);
-      cursor: pointer; transition: background-color 0.3s ease;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 12px rgba(0,0,0,0.85);
+      cursor: pointer;
+      transition: background-color 0.3s ease, transform 0.2s ease;
     }
-    .marker-nominal { background-color: #3fb950; }
-    .marker-alert { background-color: #f85149; box-shadow: 0 0 15px #f85149; }
+    .node-marker:hover { transform: scale(1.15); }
+    .marker-nominal { background-color: var(--nominal); }
+    .marker-alert { background-color: var(--alert); box-shadow: 0 0 16px var(--alert); }
+    .marker-offline { background-color: var(--offline); }
 
-    /* Custom Dark Mode Popups */
+    /* Mapbox Dark Popups */
     .mapboxgl-popup-content {
-      background: rgba(22, 27, 34, 0.95) !important;
+      background: rgba(22, 27, 34, 0.96) !important;
       backdrop-filter: blur(8px);
-      border: 1px solid #30363d;
+      border: 1px solid var(--border);
       border-radius: 8px;
-      color: #c9d1d9;
-      padding: 15px;
+      color: var(--text-main);
+      padding: 14px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.8);
     }
-    .mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip { border-top-color: #30363d !important; }
-    .mapboxgl-popup-close-button { color: #8b949e; font-size: 16px; padding: 4px 8px; }
-    .mapboxgl-popup-close-button:hover { background: transparent; color: #f85149; }
+    .mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip { border-top-color: var(--border) !important; }
+    .mapboxgl-popup-close-button { color: var(--text-muted); font-size: 16px; padding: 4px 8px; }
+    .mapboxgl-popup-close-button:hover { background: transparent; color: var(--alert); }
 
-    /* Telemetry Data Formatting */
-    .popup-title { font-size: 0.9rem; color: #58a6ff; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #21262d; padding-bottom: 5px; }
+    .popup-title { font-size: 0.88rem; color: var(--accent); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #21262d; padding-bottom: 5px; }
     .metric-row { display: flex; justify-content: space-between; gap: 15px; margin-bottom: 6px; }
-    .metric-label { color: #8b949e; font-size: 0.85rem; }
-    .metric-val { font-weight: 600; font-family: monospace; font-size: 0.9rem; }
-    .status-badge { padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; text-transform: uppercase; }
-    .status-nominal { background: rgba(46, 160, 67, 0.15); color: #3fb950; border: 1px solid #2ea043; }
-    .status-alert { background: rgba(248, 81, 73, 0.15); color: #f85149; border: 1px solid #f85149; }
+    .metric-label { color: var(--text-muted); font-size: 0.83rem; }
+    .metric-val { font-weight: 600; font-family: monospace; font-size: 0.88rem; }
+    .status-badge { padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; text-transform: uppercase; font-weight: 600; }
+    .status-nominal { background: rgba(46, 160, 67, 0.15); color: var(--nominal); border: 1px solid #2ea043; }
+    .status-alert { background: rgba(248, 81, 73, 0.15); color: var(--alert); border: 1px solid var(--alert); }
+    .status-offline { background: rgba(210, 153, 34, 0.15); color: var(--offline); border: 1px solid var(--offline); }
+
+    @media (max-width: 600px) {
+      .brand-sub { display: none; }
+      #conn-badge { font-size: 0.68rem; padding: 4px 8px; }
+    }
   </style>
 </head>
 <body>
 
-  <!-- Top-Left Hamburger Toggle -->
-  <button id="menu-btn" aria-label="Toggle Menu">
-    <span></span>
-    <span></span>
-    <span></span>
-  </button>
-
-  <!-- Navigation Drawer -->
-  <nav id="sidebar">
-    <div class="brand-header">
-      <div class="brand-title">FlowGrid 915</div>
-      <div class="brand-sub">Micro-GIS Telemetry Portal</div>
+  <!-- CONSTANT TOP BAR -->
+  <header id="topbar">
+    <div class="topbar-left">
+      <button id="menu-btn" aria-label="Expand or collapse sidebar" title="Toggle Menu">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+      <div class="brand-block">
+        <div class="brand-title">FlowGrid 915</div>
+        <div class="brand-sub">Residential Water Pressure Monitoring System</div>
+      </div>
     </div>
-    <button class="nav-btn active" id="nav-home">Home (Node 01)</button>
-    <button class="nav-btn" id="nav-logs">
-      <span>Check Logs</span>
-      <span class="log-counter" id="log-count">0</span>
-    </button>
-    <button class="nav-btn" id="nav-about">About</button>
-  </nav>
+    <div id="conn-badge">
+      <span id="conn-dot"></span>
+      <span id="conn-text">CONNECTING...</span>
+    </div>
+  </header>
 
-  <!-- Check Logs Overlay Panel -->
+  <!-- CONSTANT LEFT SIDEBAR (Icon Rail -> Expands with Text) -->
+  <aside id="sidebar">
+    <!-- Home -->
+    <button class="nav-btn active" id="nav-home" title="Home (Node 1)">
+      <span class="nav-icon">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+      </span>
+      <span class="nav-label">Home</span>
+    </button>
+
+    <!-- Bibincahan OLV Section -->
+    <button class="nav-btn" id="nav-zone" title="Bibincahan OLV Nodes">
+      <span class="nav-icon">
+        <svg viewBox="0 0 24 24"><path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/></svg>
+      </span>
+      <span class="nav-label">Bibincahan OLV</span>
+      <span class="nav-meta">
+        <svg class="chevron" id="zone-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+      </span>
+    </button>
+
+    <!-- Nested Nodes under Bibincahan OLV -->
+    <div id="zone-sublist"></div>
+
+    <div class="sidebar-divider"></div>
+
+    <!-- Check Logs -->
+    <button class="nav-btn" id="nav-logs" title="Check Logs">
+      <span class="nav-icon">
+        <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+      </span>
+      <span class="nav-label">Check Logs</span>
+      <span class="nav-meta"><span class="log-counter" id="log-count">0</span></span>
+    </button>
+
+    <!-- About -->
+    <button class="nav-btn" id="nav-about" title="About">
+      <span class="nav-icon">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      </span>
+      <span class="nav-label">About</span>
+    </button>
+  </aside>
+
+  <!-- CHECK LOGS PANEL -->
   <section class="overlay-panel" id="logs-panel">
     <div class="panel-header">
       <span class="panel-title">Compiled Node Telemetry Logs</span>
@@ -265,41 +422,43 @@
           </tr>
         </thead>
         <tbody id="log-tbody">
-          <tr><td colspan="5" class="log-empty">Awaiting incoming telemetry packets...</td></tr>
+          <tr><td colspan="5" class="log-empty">Awaiting live telemetry packets from Firebase...</td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <!-- About Overlay Panel -->
+  <!-- ABOUT PANEL -->
   <section class="overlay-panel" id="about-panel">
     <div class="panel-header">
-      <span class="panel-title">System Architecture & Documentation</span>
+      <span class="panel-title">System Overview & Documentation</span>
       <div class="panel-actions">
         <button class="btn-small" id="close-about-btn">Close</button>
       </div>
     </div>
     <div class="panel-body">
       <div class="about-section">
-        <h3>System Overview</h3>
-        <p><strong>FlowGrid 915</strong> is a decentralized pipeline hydrostatic pressure telemetry and leak detection Micro-GIS portal engineered for municipal water distribution monitoring.</p>
+        <h3>Research Project</h3>
+        <p><strong>Title:</strong> Residential Water Pressure Monitoring System</p>
+        <p><strong>Application:</strong> FlowGrid 915 — A Micro-GIS telemetry portal designed to continuously monitor residential water pressure through distributed wireless sensor nodes in Sorsogon City.</p>
       </div>
 
       <div class="about-section">
-        <h3>Hardware & Network Architecture</h3>
+        <h3>Hardware & Network Stack</h3>
         <ul>
-          <li><strong>Edge Nodes:</strong> ESP32 (Heltec WiFi LoRa 32 V3) interfacing with 5V Analog Piezoresistive Pressure Transducers (0–1.2 MPa range) and MOSFET power-gating.</li>
-          <li><strong>Sub-GHz Link:</strong> Raw 915 MHz LoRa point-to-multipoint star topology feeding a central Wi-Fi gateway hub.</li>
-          <li><strong>Cloud & GIS Stack:</strong> Firebase Realtime Database WebSocket synchronization coupled with Mapbox GL JS vector rendering.</li>
+          <li><strong>Sensor Nodes:</strong> ESP32 (Heltec WiFi LoRa 32 V3) paired with inline piezoresistive pressure transducers.</li>
+          <li><strong>Communication:</strong> Raw 915 MHz LoRa star topology relaying readings to a Wi-Fi gateway hub.</li>
+          <li><strong>Telemetry & Mapping:</strong> Firebase Realtime Database synchronized live with Mapbox GL JS.</li>
         </ul>
       </div>
 
       <div class="about-section">
-        <h3>Operator Instructions</h3>
+        <h3>How to Use</h3>
         <ul>
-          <li><strong>Home (Node 01):</strong> Closes active overlays and re-centers the GIS camera directly over the primary upstream reference node (<code>dev_node_01</code>).</li>
-          <li><strong>Node Inspection:</strong> Hover over any marker on the map to view its instant status badge. Click or tap a marker to lock open its full telemetry readout (MPa and GPS coordinates).</li>
-          <li><strong>Check Logs:</strong> Compiles real-time state changes across all registered pipeline nodes into a chronological audit trail.</li>
+          <li><strong>Left Sidebar:</strong> Click the 3-line menu icon (or any icon) to expand labels. Click an item again while expanded to open its function.</li>
+          <li><strong>Bibincahan OLV:</strong> Expands the active nodes in the zone. Click <strong>Node 1</strong> or <strong>Node 2</strong> to fly directly to that sensor and inspect its pressure readout.</li>
+          <li><strong>Map Markers:</strong> Hover over a marker for quick status; click a marker to pin open its full MPa and coordinate readout.</li>
+          <li><strong>Check Logs:</strong> Tracks incoming updates across all registered nodes in chronological order.</li>
         </ul>
       </div>
 
@@ -323,7 +482,7 @@
     </div>
   </section>
 
-  <!-- Mapbox Viewport -->
+  <!-- MAPBOX VIEWPORT -->
   <div id="map"></div>
 
   <script type="module">
@@ -332,14 +491,17 @@
 
     // 1. MAPBOX INITIALIZATION
     mapboxgl.accessToken = 'pk.eyJ1IjoiZmxvd2dyaWQ5MTUiLCJhIjoiY212Z3owbjZzMDNibDJ5cG13aDh6cTBkYyJ9.ZIFZPkMqFyoEgv-8fThhnw';
-    
-    const DEFAULT_LNG = 123.9961;
-    const DEFAULT_LAT = 12.9754;
+
+    // Default fallback nodes (Bibincahan / OLV area) so markers show even before Firebase connects
+    const DEFAULT_NODES = {
+      dev_node_01: { label: 'Node 1', lat: 12.9754, lng: 123.9961, pressure_mpa: '--', status: 'offline' },
+      dev_node_02: { label: 'Node 2', lat: 12.9765, lng: 123.9980, pressure_mpa: '--', status: 'offline' }
+    };
 
     const map = new mapboxgl.Map({
       container: 'map',
       style: 'mapbox://styles/mapbox/dark-v11',
-      center: [DEFAULT_LNG, DEFAULT_LAT],
+      center: [DEFAULT_NODES.dev_node_01.lng, DEFAULT_NODES.dev_node_01.lat],
       zoom: 15.5,
       projection: 'globe'
     });
@@ -350,88 +512,186 @@
       authDomain: "flowgrid915.firebaseapp.com",
       databaseURL: "https://flowgrid915-default-rtdb.asia-southeast1.firebasedatabase.app",
       projectId: "flowgrid915",
-      storageBucket: "flowgrid915.appspot.com",
+      storageBucket: "flowgrid915.firebasestorage.app",
       messagingSenderId: "751566556885",
       appId: "1:751566556885:web:c691fd33592ec6f1045c5c"
     };
-    
+
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
     const allNodesRef = ref(db, 'nodes');
 
-    // 3. DYNAMIC MULTI-NODE STORAGE
-    const nodeMarkers = {}; // Holds { marker, el, hoverPopup, clickPopup, data } for every node
+    // 3. STATE & UI REFERENCES
+    const nodeMarkers = {};
+    const previousNodeSignatures = {};
     let isInitialLoad = true;
     let totalLogs = 0;
-    const previousNodeSignatures = {};
 
-    // Helper: Creates a new marker + popups whenever a new node is detected in Firebase
-    function createNodeMarker(nodeId, initialData) {
-      const el = document.createElement('div');
-      el.className = 'node-marker marker-nominal';
-
-      const safeLat = Number(initialData.lat) || DEFAULT_LAT;
-      const safeLng = Number(initialData.lng) || DEFAULT_LNG;
-
-      const marker = new mapboxgl.Marker(el)
-        .setLngLat([safeLng, safeLat])
-        .addTo(map);
-
-      const hoverPopup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offset: 15, maxWidth: '200px' });
-      const clickPopup = new mapboxgl.Popup({ closeButton: true, offset: 15, maxWidth: '300px' });
-
-      const nodeObj = { marker, el, hoverPopup, clickPopup, data: initialData };
-
-      // Hover Event
-      el.addEventListener('mouseenter', () => {
-        if (clickPopup.isOpen()) return;
-        const d = nodeObj.data;
-        const badgeClass = d.status === 'nominal' ? 'status-nominal' : 'status-alert';
-        hoverPopup.setLngLat(marker.getLngLat())
-          .setHTML(`<div style="font-size:0.75rem;color:#58a6ff;margin-bottom:4px;">${nodeId}</div><span class="status-badge ${badgeClass}">${d.status}</span>`)
-          .addTo(map);
-      });
-
-      el.addEventListener('mouseleave', () => {
-        hoverPopup.remove();
-      });
-
-      // Click Event
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        hoverPopup.remove();
-        const d = nodeObj.data;
-        const badgeClass = d.status === 'nominal' ? 'status-nominal' : 'status-alert';
-        const lat = Number(d.lat) || 0;
-        const lng = Number(d.lng) || 0;
-
-        clickPopup.setLngLat(marker.getLngLat())
-          .setHTML(`
-            <div class="popup-title">Node: ${nodeId}</div>
-            <div class="metric-row"><span class="metric-label">Status</span><span class="status-badge ${badgeClass}">${d.status}</span></div>
-            <div class="metric-row"><span class="metric-label">Pressure</span><span class="metric-val">${d.pressure_mpa} MPa</span></div>
-            <div class="metric-row"><span class="metric-label">Coordinates</span><span class="metric-val">${lat.toFixed(4)}, ${lng.toFixed(4)}</span></div>
-          `)
-          .addTo(map);
-      });
-
-      nodeMarkers[nodeId] = nodeObj;
-      return nodeObj;
-    }
-
-    // 4. DASHBOARD NAVIGATION LOGIC
     const menuBtn = document.getElementById('menu-btn');
     const sidebar = document.getElementById('sidebar');
     const navHome = document.getElementById('nav-home');
+    const navZone = document.getElementById('nav-zone');
+    const zoneSublist = document.getElementById('zone-sublist');
+    const zoneChevron = document.getElementById('zone-chevron');
     const navLogs = document.getElementById('nav-logs');
     const navAbout = document.getElementById('nav-about');
     const logsPanel = document.getElementById('logs-panel');
     const aboutPanel = document.getElementById('about-panel');
     const logTbody = document.getElementById('log-tbody');
     const logCountEl = document.getElementById('log-count');
+    const connBadge = document.getElementById('conn-badge');
+    const connText = document.getElementById('conn-text');
 
+    // Helpers for status styling & labels
+    function getStatusClasses(status) {
+      const s = String(status || 'offline').toLowerCase();
+      if (s === 'nominal') return { marker: 'marker-nominal', badge: 'status-nominal', dot: 'dot-nominal' };
+      if (s === 'offline' || s === 'connecting...') return { marker: 'marker-offline', badge: 'status-offline', dot: 'dot-offline' };
+      return { marker: 'marker-alert', badge: 'status-alert', dot: 'dot-alert' };
+    }
+
+    function getNodeDisplayName(nodeId) {
+      if (nodeId === 'dev_node_01') return 'Node 1';
+      if (nodeId === 'dev_node_02') return 'Node 2';
+      const match = nodeId.match(/(\d+)$/);
+      return match ? `Node ${parseInt(match[1], 10)}` : nodeId;
+    }
+
+    function getSafeCoords(nodeId, data) {
+      const fallback = DEFAULT_NODES[nodeId] || DEFAULT_NODES.dev_node_01;
+      let lat = Number(data?.lat);
+      let lng = Number(data?.lng);
+      if (isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0) {
+        return { lat: fallback.lat, lng: fallback.lng };
+      }
+      // Guard against accidentally swapped lat/lng in Firebase (Philippines lat ~12, lng ~123)
+      if (Math.abs(lat) > 90 && Math.abs(lng) <= 90) {
+        [lat, lng] = [lng, lat];
+      }
+      return { lat, lng };
+    }
+
+    function buildClickPopupHTML(nodeId, d, coords) {
+      const cls = getStatusClasses(d.status);
+      return `
+        <div class="popup-title">${getNodeDisplayName(nodeId)} (${nodeId})</div>
+        <div class="metric-row"><span class="metric-label">Zone</span><span class="metric-val">Bibincahan OLV</span></div>
+        <div class="metric-row"><span class="metric-label">Status</span><span class="status-badge ${cls.badge}">${d.status ?? 'offline'}</span></div>
+        <div class="metric-row"><span class="metric-label">Pressure</span><span class="metric-val">${d.pressure_mpa ?? '--'} MPa</span></div>
+        <div class="metric-row"><span class="metric-label">Coordinates</span><span class="metric-val">${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}</span></div>
+      `;
+    }
+
+    // 4. CREATE OR UPDATE NODE MARKERS & SIDEBAR SUB-LIST
+    function upsertNode(nodeId, nodeData) {
+      const coords = getSafeCoords(nodeId, nodeData);
+      const cls = getStatusClasses(nodeData.status);
+
+      if (!nodeMarkers[nodeId]) {
+        const el = document.createElement('div');
+        el.className = `node-marker ${cls.marker}`;
+
+        const marker = new mapboxgl.Marker(el)
+          .setLngLat([coords.lng, coords.lat])
+          .addTo(map);
+
+        const hoverPopup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offset: 16, maxWidth: '220px' });
+        const clickPopup = new mapboxgl.Popup({ closeButton: true, offset: 16, maxWidth: '300px' });
+
+        const nodeObj = { marker, el, hoverPopup, clickPopup, data: nodeData, coords };
+
+        el.addEventListener('mouseenter', () => {
+          if (clickPopup.isOpen()) return;
+          const c = getStatusClasses(nodeObj.data.status);
+          hoverPopup.setLngLat(marker.getLngLat())
+            .setHTML(`<div style="font-size:0.75rem;color:#58a6ff;margin-bottom:4px;font-weight:600;">${getNodeDisplayName(nodeId)}</div><span class="status-badge ${c.badge}">${nodeObj.data.status ?? 'offline'}</span>`)
+            .addTo(map);
+        });
+
+        el.addEventListener('mouseleave', () => {
+          hoverPopup.remove();
+        });
+
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          hoverPopup.remove();
+          clickPopup.setLngLat(marker.getLngLat())
+            .setHTML(buildClickPopupHTML(nodeId, nodeObj.data, nodeObj.coords))
+            .addTo(map);
+        });
+
+        nodeMarkers[nodeId] = nodeObj;
+      } else {
+        const nodeObj = nodeMarkers[nodeId];
+        nodeObj.data = nodeData;
+        nodeObj.coords = coords;
+        nodeObj.el.className = `node-marker ${cls.marker}`;
+        nodeObj.marker.setLngLat([coords.lng, coords.lat]);
+
+        if (nodeObj.hoverPopup.isOpen()) {
+          nodeObj.hoverPopup.setLngLat([coords.lng, coords.lat])
+            .setHTML(`<div style="font-size:0.75rem;color:#58a6ff;margin-bottom:4px;font-weight:600;">${getNodeDisplayName(nodeId)}</div><span class="status-badge ${cls.badge}">${nodeData.status ?? 'offline'}</span>`);
+        }
+        if (nodeObj.clickPopup.isOpen()) {
+          nodeObj.clickPopup.setLngLat([coords.lng, coords.lat])
+            .setHTML(buildClickPopupHTML(nodeId, nodeData, coords));
+        }
+      }
+
+      renderZoneSublist();
+    }
+
+    function focusNode(nodeId) {
+      const nodeObj = nodeMarkers[nodeId];
+      if (!nodeObj) return;
+      closePanels();
+      setActiveNav(navZone);
+
+      // Close other open popups
+      Object.values(nodeMarkers).forEach(n => {
+        n.hoverPopup.remove();
+        n.clickPopup.remove();
+      });
+
+      map.flyTo({
+        center: [nodeObj.coords.lng, nodeObj.coords.lat],
+        zoom: 16.5,
+        essential: true
+      });
+
+      nodeObj.clickPopup
+        .setLngLat([nodeObj.coords.lng, nodeObj.coords.lat])
+        .setHTML(buildClickPopupHTML(nodeId, nodeObj.data, nodeObj.coords))
+        .addTo(map);
+    }
+
+    function renderZoneSublist() {
+      const sortedIds = Object.keys(nodeMarkers).sort();
+      zoneSublist.innerHTML = '';
+
+      sortedIds.forEach((nodeId) => {
+        const nodeObj = nodeMarkers[nodeId];
+        const cls = getStatusClasses(nodeObj.data.status);
+        const btn = document.createElement('button');
+        btn.className = 'subnode-btn';
+        btn.innerHTML = `
+          <span class="subnode-left">
+            <span class="subnode-dot ${cls.dot}"></span>
+            <span>${getNodeDisplayName(nodeId)}</span>
+          </span>
+          <span class="subnode-val">${nodeObj.data.pressure_mpa ?? '--'} MPa</span>
+        `;
+        btn.addEventListener('click', () => focusNode(nodeId));
+        zoneSublist.appendChild(btn);
+      });
+    }
+
+    // Seed default Node 1 and Node 2 immediately so the map & Bibincahan OLV list are never blank
+    Object.entries(DEFAULT_NODES).forEach(([id, data]) => upsertNode(id, data));
+
+    // 5. SIDEBAR & NAVIGATION LOGIC
     function setActiveNav(activeBtn) {
-      [navHome, navLogs, navAbout].forEach(btn => btn.classList.remove('active'));
+      [navHome, navZone, navLogs, navAbout].forEach(btn => btn.classList.remove('active'));
       activeBtn.classList.add('active');
     }
 
@@ -440,43 +700,57 @@
       aboutPanel.classList.remove('active');
     }
 
-    menuBtn.addEventListener('click', () => {
-      menuBtn.classList.toggle('open');
-      sidebar.classList.toggle('open');
-    });
+    function toggleSidebar(forceExpand) {
+      const shouldExpand = typeof forceExpand === 'boolean' ? forceExpand : !sidebar.classList.contains('expanded');
+      sidebar.classList.toggle('expanded', shouldExpand);
+      menuBtn.classList.toggle('open', shouldExpand);
+    }
 
-    // HOME: Return to Node 1
+    // 3-Line button: toggles Icon-Only <-> Expanded Text
+    menuBtn.addEventListener('click', () => toggleSidebar());
+
+    // Two-stage behavior: if collapsed (icons only), first click expands to show text; second click runs function
     navHome.addEventListener('click', () => {
+      if (!sidebar.classList.contains('expanded')) {
+        toggleSidebar(true);
+        return;
+      }
       setActiveNav(navHome);
       closePanels();
-      sidebar.classList.remove('open');
-      menuBtn.classList.remove('open');
-
       const node1 = nodeMarkers['dev_node_01'];
-      const targetLng = node1 ? (Number(node1.data.lng) || DEFAULT_LNG) : DEFAULT_LNG;
-      const targetLat = node1 ? (Number(node1.data.lat) || DEFAULT_LAT) : DEFAULT_LAT;
+      if (node1) {
+        map.flyTo({ center: [node1.coords.lng, node1.coords.lat], zoom: 16, essential: true });
+      }
+    });
 
-      map.flyTo({
-        center: [targetLng, targetLat],
-        zoom: 16,
-        essential: true
-      });
+    navZone.addEventListener('click', () => {
+      if (!sidebar.classList.contains('expanded')) {
+        toggleSidebar(true);
+        return;
+      }
+      setActiveNav(navZone);
+      const isOpen = zoneSublist.classList.toggle('open');
+      zoneChevron.classList.toggle('rotated', isOpen);
     });
 
     navLogs.addEventListener('click', () => {
+      if (!sidebar.classList.contains('expanded')) {
+        toggleSidebar(true);
+        return;
+      }
       setActiveNav(navLogs);
       aboutPanel.classList.remove('active');
       logsPanel.classList.add('active');
-      sidebar.classList.remove('open');
-      menuBtn.classList.remove('open');
     });
 
     navAbout.addEventListener('click', () => {
+      if (!sidebar.classList.contains('expanded')) {
+        toggleSidebar(true);
+        return;
+      }
       setActiveNav(navAbout);
       logsPanel.classList.remove('active');
       aboutPanel.classList.add('active');
-      sidebar.classList.remove('open');
-      menuBtn.classList.remove('open');
     });
 
     document.getElementById('close-logs-btn').addEventListener('click', () => {
@@ -495,7 +769,7 @@
       logCountEl.textContent = '0';
     });
 
-    // 5. MULTI-NODE LOGGING & LIVE MAP TELEMETRY LISTENER
+    // 6. TELEMETRY LOGGING & FIREBASE LIVE LISTENER
     function appendLogEntry(nodeId, nodeData) {
       if (totalLogs === 0) logTbody.innerHTML = '';
       totalLogs++;
@@ -503,67 +777,57 @@
 
       const now = new Date();
       const timestamp = now.toLocaleTimeString([], { hour12: false }) + '.' + String(now.getMilliseconds()).padStart(3, '0');
-      const safeLat = Number(nodeData.lat) || 0;
-      const safeLng = Number(nodeData.lng) || 0;
-      const badgeClass = nodeData.status === 'nominal' ? 'status-nominal' : 'status-alert';
+      const coords = getSafeCoords(nodeId, nodeData);
+      const cls = getStatusClasses(nodeData.status);
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td>${timestamp}</td>
-        <td style="color:#58a6ff;font-weight:600;">${nodeId}</td>
+        <td style="color:#58a6ff;font-weight:600;">${getNodeDisplayName(nodeId)}</td>
         <td>${nodeData.pressure_mpa ?? '--'} MPa</td>
-        <td><span class="status-badge ${badgeClass}">${nodeData.status ?? 'unknown'}</span></td>
-        <td>${safeLat.toFixed(4)}, ${safeLng.toFixed(4)}</td>
+        <td><span class="status-badge ${cls.badge}">${nodeData.status ?? 'unknown'}</span></td>
+        <td>${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}</td>
       `;
       logTbody.insertBefore(tr, logTbody.firstChild);
     }
 
-    onValue(allNodesRef, (snapshot) => {
-      const nodesObj = snapshot.val();
-      if (!nodesObj) return;
-
-      Object.entries(nodesObj).forEach(([nodeId, nodeData]) => {
-        if (!nodeData || typeof nodeData !== 'object') return;
-
-        // 1. Log any changes
-        const signature = JSON.stringify(nodeData);
-        if (previousNodeSignatures[nodeId] !== signature) {
-          previousNodeSignatures[nodeId] = signature;
-          appendLogEntry(nodeId, nodeData);
+    onValue(
+      allNodesRef,
+      (snapshot) => {
+        const nodesObj = snapshot.val();
+        if (!nodesObj) {
+          connBadge.className = '';
+          connText.textContent = 'CONNECTED · NO DB NODES';
+          return;
         }
 
-        // 2. Create or fetch the marker for this node
-        const nodeObj = nodeMarkers[nodeId] || createNodeMarker(nodeId, nodeData);
-        nodeObj.data = nodeData;
+        const entries = Object.entries(nodesObj).filter(([, val]) => val && typeof val === 'object');
+        connBadge.className = 'live';
+        connText.textContent = `LIVE · ${entries.length} NODE${entries.length === 1 ? '' : 'S'}`;
 
-        const safeLat = Number(nodeData.lat) || DEFAULT_LAT;
-        const safeLng = Number(nodeData.lng) || DEFAULT_LNG;
+        entries.forEach(([nodeId, nodeData]) => {
+          const signature = JSON.stringify(nodeData);
+          if (previousNodeSignatures[nodeId] !== signature) {
+            previousNodeSignatures[nodeId] = signature;
+            appendLogEntry(nodeId, nodeData);
+          }
 
-        // 3. Update marker color & position
-        nodeObj.el.className = nodeData.status === 'nominal' ? 'node-marker marker-nominal' : 'node-marker marker-alert';
-        nodeObj.marker.setLngLat([safeLng, safeLat]);
+          upsertNode(nodeId, nodeData);
 
-        // 4. Refresh open popups live
-        const badgeClass = nodeData.status === 'nominal' ? 'status-nominal' : 'status-alert';
-        if (nodeObj.hoverPopup.isOpen()) {
-          nodeObj.hoverPopup.setHTML(`<div style="font-size:0.75rem;color:#58a6ff;margin-bottom:4px;">${nodeId}</div><span class="status-badge ${badgeClass}">${nodeData.status}</span>`);
-        }
-        if (nodeObj.clickPopup.isOpen()) {
-          nodeObj.clickPopup.setHTML(`
-            <div class="popup-title">Node: ${nodeId}</div>
-            <div class="metric-row"><span class="metric-label">Status</span><span class="status-badge ${badgeClass}">${nodeData.status}</span></div>
-            <div class="metric-row"><span class="metric-label">Pressure</span><span class="metric-val">${nodeData.pressure_mpa} MPa</span></div>
-            <div class="metric-row"><span class="metric-label">Coordinates</span><span class="metric-val">${safeLat.toFixed(4)}, ${safeLng.toFixed(4)}</span></div>
-          `);
-        }
-
-        // 5. Fly camera on initial load (to Node 1) or if any node triggers an alert
-        if ((isInitialLoad && nodeId === 'dev_node_01') || nodeData.status !== 'nominal') {
-          map.flyTo({ center: [safeLng, safeLat], zoom: 15.5, essential: true });
-          if (nodeId === 'dev_node_01') isInitialLoad = false;
-        }
-      });
-    });
+          if ((isInitialLoad && nodeId === 'dev_node_01') || (nodeData.status && nodeData.status !== 'nominal')) {
+            const coords = getSafeCoords(nodeId, nodeData);
+            map.flyTo({ center: [coords.lng, coords.lat], zoom: 15.5, essential: true });
+            if (nodeId === 'dev_node_01') isInitialLoad = false;
+          }
+        });
+      },
+      (error) => {
+        // Displays exact Firebase error (e.g., expired Test Mode rules) directly in the top bar
+        connBadge.className = 'error';
+        connText.textContent = `DB ERROR: ${error.code || 'ACCESS DENIED'}`;
+        console.error('Firebase RTDB Error:', error);
+      }
+    );
   </script>
 </body>
 </html>

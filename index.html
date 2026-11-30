@@ -213,7 +213,7 @@
 
     .sidebar-divider { height: 1px; background: #21262d; margin: 6px 4px; }
 
-    /* MAPBOX VIEWPORT (Offset for constant Top Bar & Left Rail) */
+    /* MAPBOX VIEWPORT */
     #map {
       position: fixed;
       top: var(--topbar-h);
@@ -223,7 +223,7 @@
       z-index: 0;
     }
 
-    /* OVERLAY PANELS (Check Logs & About) */
+    /* OVERLAY PANELS (Shifts cleanly beside expanded sidebar) */
     .overlay-panel {
       position: fixed;
       top: calc(var(--topbar-h) + 16px);
@@ -240,6 +240,10 @@
       flex-direction: column;
       box-shadow: 0 12px 32px rgba(0,0,0,0.85);
       overflow: hidden;
+      transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    body.sidebar-expanded .overlay-panel {
+      left: calc(var(--sidebar-w) + 16px);
     }
     .overlay-panel.active { display: flex; }
 
@@ -250,6 +254,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-shrink: 0;
     }
     .panel-title { font-size: 0.95rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
     .panel-actions { display: flex; gap: 8px; }
@@ -292,17 +297,24 @@
     .team-name { font-weight: 600; color: #ffffff; font-size: 0.92rem; }
     .team-role { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
 
-    /* Hardware Node Marker */
-    .node-marker {
+    /* ZERO-LAG LOCKED NODE MARKER
+       Outer wrapper has NO transform/transition so Mapbox locks it rigidly to the street. */
+    .node-marker-wrap {
       width: 22px;
       height: 22px;
+      cursor: pointer;
+    }
+    .node-dot {
+      width: 100%;
+      height: 100%;
       border-radius: 50%;
       border: 2px solid #ffffff;
       box-shadow: 0 0 12px rgba(0,0,0,0.85);
-      cursor: pointer;
-      transition: background-color 0.3s ease, transform 0.2s ease;
+      transition: background-color 0.25s ease, transform 0.15s ease;
     }
-    .node-marker:hover { transform: scale(1.15); }
+    .node-marker-wrap:hover .node-dot {
+      transform: scale(1.18);
+    }
     .marker-nominal { background-color: var(--nominal); }
     .marker-alert { background-color: var(--alert); box-shadow: 0 0 16px var(--alert); }
     .marker-offline { background-color: var(--offline); }
@@ -330,9 +342,10 @@
     .status-alert { background: rgba(248, 81, 73, 0.15); color: var(--alert); border: 1px solid var(--alert); }
     .status-offline { background: rgba(210, 153, 34, 0.15); color: var(--offline); border: 1px solid var(--offline); }
 
-    @media (max-width: 600px) {
+    @media (max-width: 720px) {
       .brand-sub { display: none; }
       #conn-badge { font-size: 0.68rem; padding: 4px 8px; }
+      body.sidebar-expanded .overlay-panel { left: calc(var(--rail-w) + 12px); }
     }
   </style>
 </head>
@@ -492,17 +505,14 @@
     // 1. MAPBOX INITIALIZATION
     mapboxgl.accessToken = 'pk.eyJ1IjoiZmxvd2dyaWQ5MTUiLCJhIjoiY212Z3owbjZzMDNibDJ5cG13aDh6cTBkYyJ9.ZIFZPkMqFyoEgv-8fThhnw';
 
-    // Default fallback nodes (Bibincahan / OLV area) so markers show even before Firebase connects
-    const DEFAULT_NODES = {
-      dev_node_01: { label: 'Node 1', lat: 12.9754, lng: 123.9961, pressure_mpa: '--', status: 'offline' },
-      dev_node_02: { label: 'Node 2', lat: 12.9765, lng: 123.9980, pressure_mpa: '--', status: 'offline' }
-    };
+    // Default fallback centered on your dev_node_01 location (Bibincahan OLV)
+    const FALLBACK_COORDS = { lat: 12.990307, lng: 124.018159 };
 
     const map = new mapboxgl.Map({
       container: 'map',
       style: 'mapbox://styles/mapbox/dark-v11',
-      center: [DEFAULT_NODES.dev_node_01.lng, DEFAULT_NODES.dev_node_01.lat],
-      zoom: 15.5,
+      center: [FALLBACK_COORDS.lng, FALLBACK_COORDS.lat],
+      zoom: 16,
       projection: 'globe'
     });
 
@@ -542,7 +552,6 @@
     const connBadge = document.getElementById('conn-badge');
     const connText = document.getElementById('conn-text');
 
-    // Helpers for status styling & labels
     function getStatusClasses(status) {
       const s = String(status || 'offline').toLowerCase();
       if (s === 'nominal') return { marker: 'marker-nominal', badge: 'status-nominal', dot: 'dot-nominal' };
@@ -557,14 +566,13 @@
       return match ? `Node ${parseInt(match[1], 10)}` : nodeId;
     }
 
-    function getSafeCoords(nodeId, data) {
-      const fallback = DEFAULT_NODES[nodeId] || DEFAULT_NODES.dev_node_01;
+    function getSafeCoords(data) {
       let lat = Number(data?.lat);
       let lng = Number(data?.lng);
       if (isNaN(lat) || isNaN(lng) || lat === 0 || lng === 0) {
-        return { lat: fallback.lat, lng: fallback.lng };
+        return { lat: FALLBACK_COORDS.lat, lng: FALLBACK_COORDS.lng };
       }
-      // Guard against accidentally swapped lat/lng in Firebase (Philippines lat ~12, lng ~123)
+      // Guard against swapped lat/lng
       if (Math.abs(lat) > 90 && Math.abs(lng) <= 90) {
         [lat, lng] = [lng, lat];
       }
@@ -578,29 +586,33 @@
         <div class="metric-row"><span class="metric-label">Zone</span><span class="metric-val">Bibincahan OLV</span></div>
         <div class="metric-row"><span class="metric-label">Status</span><span class="status-badge ${cls.badge}">${d.status ?? 'offline'}</span></div>
         <div class="metric-row"><span class="metric-label">Pressure</span><span class="metric-val">${d.pressure_mpa ?? '--'} MPa</span></div>
-        <div class="metric-row"><span class="metric-label">Coordinates</span><span class="metric-val">${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}</span></div>
+        <div class="metric-row"><span class="metric-label">Coordinates</span><span class="metric-val">${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}</span></div>
       `;
     }
 
-    // 4. CREATE OR UPDATE NODE MARKERS & SIDEBAR SUB-LIST
+    // 4. CREATE, UPDATE & REMOVE NODE MARKERS
     function upsertNode(nodeId, nodeData) {
-      const coords = getSafeCoords(nodeId, nodeData);
+      const coords = getSafeCoords(nodeData);
       const cls = getStatusClasses(nodeData.status);
 
       if (!nodeMarkers[nodeId]) {
-        const el = document.createElement('div');
-        el.className = `node-marker ${cls.marker}`;
+        const wrap = document.createElement('div');
+        wrap.className = 'node-marker-wrap';
 
-        const marker = new mapboxgl.Marker(el)
+        const dot = document.createElement('div');
+        dot.className = `node-dot ${cls.marker}`;
+        wrap.appendChild(dot);
+
+        const marker = new mapboxgl.Marker({ element: wrap, anchor: 'center' })
           .setLngLat([coords.lng, coords.lat])
           .addTo(map);
 
         const hoverPopup = new mapboxgl.Popup({ closeButton: false, closeOnClick: false, offset: 16, maxWidth: '220px' });
         const clickPopup = new mapboxgl.Popup({ closeButton: true, offset: 16, maxWidth: '300px' });
 
-        const nodeObj = { marker, el, hoverPopup, clickPopup, data: nodeData, coords };
+        const nodeObj = { marker, wrap, dot, hoverPopup, clickPopup, data: nodeData, coords };
 
-        el.addEventListener('mouseenter', () => {
+        wrap.addEventListener('mouseenter', () => {
           if (clickPopup.isOpen()) return;
           const c = getStatusClasses(nodeObj.data.status);
           hoverPopup.setLngLat(marker.getLngLat())
@@ -608,11 +620,11 @@
             .addTo(map);
         });
 
-        el.addEventListener('mouseleave', () => {
+        wrap.addEventListener('mouseleave', () => {
           hoverPopup.remove();
         });
 
-        el.addEventListener('click', (e) => {
+        wrap.addEventListener('click', (e) => {
           e.stopPropagation();
           hoverPopup.remove();
           clickPopup.setLngLat(marker.getLngLat())
@@ -625,7 +637,7 @@
         const nodeObj = nodeMarkers[nodeId];
         nodeObj.data = nodeData;
         nodeObj.coords = coords;
-        nodeObj.el.className = `node-marker ${cls.marker}`;
+        nodeObj.dot.className = `node-dot ${cls.marker}`;
         nodeObj.marker.setLngLat([coords.lng, coords.lat]);
 
         if (nodeObj.hoverPopup.isOpen()) {
@@ -637,8 +649,16 @@
             .setHTML(buildClickPopupHTML(nodeId, nodeData, coords));
         }
       }
+    }
 
-      renderZoneSublist();
+    function removeNode(nodeId) {
+      const nodeObj = nodeMarkers[nodeId];
+      if (!nodeObj) return;
+      nodeObj.hoverPopup.remove();
+      nodeObj.clickPopup.remove();
+      nodeObj.marker.remove();
+      delete nodeMarkers[nodeId];
+      delete previousNodeSignatures[nodeId];
     }
 
     function focusNode(nodeId) {
@@ -647,7 +667,8 @@
       closePanels();
       setActiveNav(navZone);
 
-      // Close other open popups
+      if (window.innerWidth <= 720) toggleSidebar(false);
+
       Object.values(nodeMarkers).forEach(n => {
         n.hoverPopup.remove();
         n.clickPopup.remove();
@@ -669,6 +690,11 @@
       const sortedIds = Object.keys(nodeMarkers).sort();
       zoneSublist.innerHTML = '';
 
+      if (sortedIds.length === 0) {
+        zoneSublist.innerHTML = '<div style="font-size:0.78rem;color:#8b949e;padding:6px 10px;">No nodes found</div>';
+        return;
+      }
+
       sortedIds.forEach((nodeId) => {
         const nodeObj = nodeMarkers[nodeId];
         const cls = getStatusClasses(nodeObj.data.status);
@@ -686,9 +712,6 @@
       });
     }
 
-    // Seed default Node 1 and Node 2 immediately so the map & Bibincahan OLV list are never blank
-    Object.entries(DEFAULT_NODES).forEach(([id, data]) => upsertNode(id, data));
-
     // 5. SIDEBAR & NAVIGATION LOGIC
     function setActiveNav(activeBtn) {
       [navHome, navZone, navLogs, navAbout].forEach(btn => btn.classList.remove('active'));
@@ -704,12 +727,13 @@
       const shouldExpand = typeof forceExpand === 'boolean' ? forceExpand : !sidebar.classList.contains('expanded');
       sidebar.classList.toggle('expanded', shouldExpand);
       menuBtn.classList.toggle('open', shouldExpand);
+      document.body.classList.toggle('sidebar-expanded', shouldExpand);
     }
 
     // 3-Line button: toggles Icon-Only <-> Expanded Text
     menuBtn.addEventListener('click', () => toggleSidebar());
 
-    // Two-stage behavior: if collapsed (icons only), first click expands to show text; second click runs function
+    // Two-stage behavior: collapsed -> expand to show labels; expanded -> run action
     navHome.addEventListener('click', () => {
       if (!sidebar.classList.contains('expanded')) {
         toggleSidebar(true);
@@ -717,10 +741,9 @@
       }
       setActiveNav(navHome);
       closePanels();
-      const node1 = nodeMarkers['dev_node_01'];
-      if (node1) {
-        map.flyTo({ center: [node1.coords.lng, node1.coords.lat], zoom: 16, essential: true });
-      }
+      const node1 = nodeMarkers['dev_node_01'] || Object.values(nodeMarkers)[0];
+      const target = node1 ? node1.coords : FALLBACK_COORDS;
+      map.flyTo({ center: [target.lng, target.lat], zoom: 16, essential: true });
     });
 
     navZone.addEventListener('click', () => {
@@ -741,6 +764,7 @@
       setActiveNav(navLogs);
       aboutPanel.classList.remove('active');
       logsPanel.classList.add('active');
+      if (window.innerWidth <= 720) toggleSidebar(false);
     });
 
     navAbout.addEventListener('click', () => {
@@ -751,6 +775,7 @@
       setActiveNav(navAbout);
       logsPanel.classList.remove('active');
       aboutPanel.classList.add('active');
+      if (window.innerWidth <= 720) toggleSidebar(false);
     });
 
     document.getElementById('close-logs-btn').addEventListener('click', () => {
@@ -777,7 +802,7 @@
 
       const now = new Date();
       const timestamp = now.toLocaleTimeString([], { hour12: false }) + '.' + String(now.getMilliseconds()).padStart(3, '0');
-      const coords = getSafeCoords(nodeId, nodeData);
+      const coords = getSafeCoords(nodeData);
       const cls = getStatusClasses(nodeData.status);
 
       const tr = document.createElement('tr');
@@ -786,7 +811,7 @@
         <td style="color:#58a6ff;font-weight:600;">${getNodeDisplayName(nodeId)}</td>
         <td>${nodeData.pressure_mpa ?? '--'} MPa</td>
         <td><span class="status-badge ${cls.badge}">${nodeData.status ?? 'unknown'}</span></td>
-        <td>${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}</td>
+        <td>${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}</td>
       `;
       logTbody.insertBefore(tr, logTbody.firstChild);
     }
@@ -796,16 +821,25 @@
       (snapshot) => {
         const nodesObj = snapshot.val();
         if (!nodesObj) {
+          Object.keys(nodeMarkers).forEach(removeNode);
+          renderZoneSublist();
           connBadge.className = '';
           connText.textContent = 'CONNECTED · NO DB NODES';
           return;
         }
 
-        const entries = Object.entries(nodesObj).filter(([, val]) => val && typeof val === 'object');
-        connBadge.className = 'live';
-        connText.textContent = `LIVE · ${entries.length} NODE${entries.length === 1 ? '' : 'S'}`;
+        const validEntries = Object.entries(nodesObj).filter(([, val]) => val && typeof val === 'object');
+        const activeIds = new Set(validEntries.map(([id]) => id));
 
-        entries.forEach(([nodeId, nodeData]) => {
+        // Remove any markers deleted from Firebase
+        Object.keys(nodeMarkers).forEach((id) => {
+          if (!activeIds.has(id)) removeNode(id);
+        });
+
+        connBadge.className = 'live';
+        connText.textContent = `LIVE · ${validEntries.length} NODE${validEntries.length === 1 ? '' : 'S'}`;
+
+        validEntries.forEach(([nodeId, nodeData]) => {
           const signature = JSON.stringify(nodeData);
           if (previousNodeSignatures[nodeId] !== signature) {
             previousNodeSignatures[nodeId] = signature;
@@ -815,14 +849,15 @@
           upsertNode(nodeId, nodeData);
 
           if ((isInitialLoad && nodeId === 'dev_node_01') || (nodeData.status && nodeData.status !== 'nominal')) {
-            const coords = getSafeCoords(nodeId, nodeData);
-            map.flyTo({ center: [coords.lng, coords.lat], zoom: 15.5, essential: true });
+            const coords = getSafeCoords(nodeData);
+            map.flyTo({ center: [coords.lng, coords.lat], zoom: 16, essential: true });
             if (nodeId === 'dev_node_01') isInitialLoad = false;
           }
         });
+
+        renderZoneSublist();
       },
       (error) => {
-        // Displays exact Firebase error (e.g., expired Test Mode rules) directly in the top bar
         connBadge.className = 'error';
         connText.textContent = `DB ERROR: ${error.code || 'ACCESS DENIED'}`;
         console.error('Firebase RTDB Error:', error);
